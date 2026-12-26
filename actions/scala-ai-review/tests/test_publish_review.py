@@ -6,7 +6,7 @@ scripts_dir = str(Path(__file__).resolve().parent.parent.parent / "scala-ai-revi
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
-from publish_review import parse_diff, map_findings
+from publish_review import parse_diff, map_findings, comment_key
 
 
 def test_parse_diff():
@@ -42,13 +42,12 @@ def test_map_findings_exact_match():
         {"file": "file1.scala", "line": 3, "title": "Test Finding", "body": "Body", "severity": "HIGH"}
     ]
     
-    comments = map_findings(findings, valid_lines, "test-model", "high")
+    comments = map_findings(findings, valid_lines)
     
     assert len(comments) == 1
     assert comments[0]["path"] == "file1.scala"
     assert comments[0]["line"] == 3
-    assert "test-model" in comments[0]["body"]
-    assert "high" in comments[0]["body"]
+    assert comments[0]["body"] == "**HIGH — Test Finding**\n\nBody"
 
 
 def test_map_findings_snap_to_nearest():
@@ -58,7 +57,7 @@ def test_map_findings_snap_to_nearest():
         {"file": "file1.scala", "line": 5, "title": "Off-by-one", "body": "Body"}
     ]
     
-    comments = map_findings(findings, valid_lines, "test-model", "high")
+    comments = map_findings(findings, valid_lines)
     
     assert len(comments) == 1
     assert comments[0]["line"] == 4  # Snapped to nearest valid line (4 is closer to 5 than 7)
@@ -70,6 +69,13 @@ def test_map_findings_too_far():
         {"file": "file1.scala", "line": 6, "title": "Too far", "body": "Body"}
     ]
     
-    comments = map_findings(findings, valid_lines, "test-model", "high")
+    comments = map_findings(findings, valid_lines)
     
     assert len(comments) == 0  # 6 is > 3 away from any valid line
+
+
+def test_comment_key_ignores_severity_and_old_footer():
+    old = "**HIGH — Missing check**\n\nOld body\n\nreviewed by OVH m"
+    new = "**LOW — missing check**\n\nNew body"
+
+    assert comment_key("a.scala", old) == comment_key("a.scala", new)

@@ -462,6 +462,14 @@ For retained findings:
 
 Do not preserve incorrect reasoning merely because the original candidate was mostly right.
 
+## Already posted comments
+
+Reject any candidate that describes the same underlying problem as a comment already posted on this PR, even if the wording, severity, title or line differs.
+
+## Brevity
+
+Each finding body is at most 3 short sentences (about 60 words): the problem, its impact, the fix. No preamble, no restating the code, no investigation narrative. A short code snippet is allowed only if the fix is unclear without it. The title is at most 10 words.
+
 ## Deduplication
 
 After validating candidates, merge findings describing the same underlying defect.

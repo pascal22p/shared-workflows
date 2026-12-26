@@ -102,6 +102,32 @@ jobs:
           retention-days: 7
 
   # ============================================================
+  # PR description
+  # ============================================================
+
+  describe:
+    name: Scala AI PR Description
+    needs: prepare
+    runs-on: ubuntu-26.04
+
+    steps:
+
+      - name: Download review context
+        uses: actions/download-artifact@v8
+        with:
+          name: scala-ai-review-context
+
+      - name: Summarise changes
+        uses: pascal22p/shared-workflows/actions/scala-ai-review-describe@main
+        with:
+          model: ${{ inputs.model }}
+          reasoning_effort: ${{ inputs.reasoning_effort }}
+          max_tokens: ${{ inputs.max_tokens }}
+          base_url: ${{ inputs.base_url }}
+          api_key: ${{ secrets.MISTRAL_API_KEY != '' && secrets.MISTRAL_API_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
+          pr_number: ${{ needs.prepare.outputs.pr_number }}
+
+  # ============================================================
   # Implementation review
   # ============================================================
 

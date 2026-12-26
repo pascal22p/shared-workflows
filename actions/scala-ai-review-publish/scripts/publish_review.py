@@ -66,11 +66,30 @@ def parse_diff(diff: str) -> dict[str, set[int]]:
     return valid_lines
 
 
+def comment_key(path: str, body: str) -> tuple[str, str]:
+    match = re.match(r"\*\*\w+ — (.+?)\*\*", body)
+    return path, (match.group(1) if match else body).strip().lower()
+
+
+def existing_keys(repo: str, pr: int) -> set[tuple[str, str]]:
+    """
+    (path, title) of every inline comment the bot has already posted.
+    """
+    output = gh_api(
+        f"repos/{repo}/pulls/{pr}/comments",
+        "--paginate",
+        "--jq",
+        '.[] | select(.user.login == "github-actions[bot]") | {path, body}',
+    )
+
+    rows = (json.loads(row) for row in output.splitlines())
+
+    return {comment_key(row["path"], row["body"]) for row in rows}
+
+
 def map_findings(
         findings: list[dict],
         valid_lines: dict[str, set[int]],
-        review_model: str,
-        reasoning_effort: str,
 ) -> list[dict]:
     """
     Map AI findings to valid lines in the diff, snapping to nearest valid line if needed.
@@ -119,13 +138,7 @@ def map_findings(
             "path": file,
             "line": target_line,
             "side": "RIGHT",
-            "body": (
-                f"**{severity} — {title}**\n\n"
-                f"{body}\n\n"
-                "reviewed by "
-                f"OVH {review_model} "
-                f"with reasoning effort {reasoning_effort}"
-            )
+            "body": f"**{severity} — {title}**\n\n{body}"
         })
 
     return comments
@@ -223,105 +236,45 @@ def main():
     # Build inline comments
     # --------------------------------------------------------
 
-    comments = map_findings(
-        findings,
-        valid_lines,
-        review_model,
-        reasoning_effort,
-    )
+    comments = map_findings(findings, valid_lines)
 
-    comments = comments[:50]
+    posted = existing_keys(repo, pr)
+    comments = [
+        c for c in comments
+        if comment_key(c["path"], c["body"]) not in posted
+    ][:50]
 
-    summary = review.get(
-        "summary",
-        "AI code review completed.",
-    )
+    if not comments:
+        print("No new findings, nothing to publish.")
+        return
 
-    risk = review.get(
-        "risk",
-        "LOW",
-    )
+    # Post standalone comments: a review would need a summary body.
+    head_sha = gh_api(f"repos/{repo}/pulls/{pr}", "--jq", ".head.sha").strip()
+    failed = 0
 
-    review_body = (
-        f"## 🤖 {args.review_title}\n\n"
-        f"**Risk:** `{risk}`\n\n"
-        f"{summary}\n\n"
-        "Review context:\n"
-        "- build.sbt, project/*\n"
-        "- Complete BEFORE source\n"
-        "- Complete AFTER source\n"
-        "- Complete PR diff\n\n"
-        "reviewed by "
-        f"OVH {review_model} "
-        f"with reasoning effort {reasoning_effort}"
-    )
-
-    # --------------------------------------------------------
-    # Try full review with inline comments.
-    # --------------------------------------------------------
-
-    payload = {
-        "body": review_body,
-        "event": "COMMENT",
-        "comments": comments,
-    }
-
-    result = subprocess.run(
-        [
-            "gh",
-            "api",
-            f"repos/{repo}/pulls/{pr}/reviews",
-            "--method",
-            "POST",
-            "--input",
-            "-"
-        ],
-        input=json.dumps(payload),
-        text=True,
-        capture_output=True
-    )
-
-    if result.returncode != 0:
-        print(
-            "Inline comment review failed, "
-            "falling back to summary-only:"
-        )
-        print("STDOUT:", result.stdout)
-        print("STDERR:", result.stderr)
-
-        fallback_payload = {
-            "body": review_body,
-            "event": "COMMENT",
-        }
-
+    for comment in comments:
         result = subprocess.run(
             [
-                "gh",
-                "api",
-                f"repos/{repo}/pulls/{pr}/reviews",
-                "--method",
-                "POST",
-                "--input",
-                "-"
+                "gh", "api",
+                f"repos/{repo}/pulls/{pr}/comments",
+                "--method", "POST",
+                "--input", "-",
             ],
-            input=json.dumps(fallback_payload),
+            input=json.dumps({**comment, "commit_id": head_sha}),
             text=True,
-            capture_output=True
+            capture_output=True,
         )
 
         if result.returncode != 0:
-            print("STDOUT:", result.stdout)
-            print("STDERR:", result.stderr)
-            raise SystemExit(result.returncode)
+            failed += 1
+            print(f"Failed: {comment['path']}:{comment['line']}")
+            print(comment["body"])
+            print(result.stderr)
 
-        print(
-            "Published summary-only review "
-            "(inline comments failed)."
-        )
-    else:
-        print(
-            f"Published {len(comments)} inline comments."
-        )
+    print(f"Published {len(comments) - failed} inline comments.")
+
+    if failed:
+        raise SystemExit(f"{failed} comments could not be published.")
 
 
 if __name__ == "__main__":
