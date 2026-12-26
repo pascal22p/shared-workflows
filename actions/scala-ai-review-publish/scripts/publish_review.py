@@ -66,11 +66,38 @@ def parse_diff(diff: str) -> dict[str, set[int]]:
     return valid_lines
 
 
+def comment_key(path: str, body: str) -> tuple[str, str]:
+    match = re.match(r"\*\*\w+ — (.+?)\*\*", body)
+    return path, (match.group(1) if match else body).strip().lower()
+
+
+def existing_keys(repo: str, pr: int) -> set[tuple[str, str]]:
+    """
+    (path, title) of every inline comment the bot has already posted.
+    """
+    output = gh_api(
+        f"repos/{repo}/pulls/{pr}/comments",
+        "--paginate",
+        "--jq",
+        '.[] | select(.user.login == "github-actions[bot]") | {path, body}',
+    )
+
+    rows = (json.loads(row) for row in output.splitlines())
+
+    return {comment_key(row["path"], row["body"]) for row in rows}
+
+
+def diff_files(diff: str) -> set[str]:
+    """
+    Every file in the diff, including deleted files.
+    """
+    return set(re.findall(r"^diff --git a/.+? b/(.+)$", diff, re.MULTILINE))
+
+
 def map_findings(
         findings: list[dict],
         valid_lines: dict[str, set[int]],
-        review_model: str,
-        reasoning_effort: str,
+        changed_files: set[str],
 ) -> list[dict]:
     """
     Map AI findings to valid lines in the diff, snapping to nearest valid line if needed.
@@ -81,35 +108,30 @@ def map_findings(
         file = finding.get("file")
         line = finding.get("line")
 
-        if not file or not line:
+        if file not in changed_files:
+            print(f"Not in the diff, cannot comment: {finding}")
             continue
 
         try:
             line = int(line)
-        except Exception:
-            continue
+        except (TypeError, ValueError):
+            line = None
 
-        file_lines = valid_lines.get(file, set())
-        target_line = line
+        # AI line numbers are sometimes slightly off: snap to the
+        # nearest valid line within a small window.
+        candidates = [
+            l for l in valid_lines.get(file, set())
+            if line is not None and abs(l - line) <= 3
+        ]
 
-        if line not in file_lines:
-            # AI line numbers are sometimes off by one or
-            # two from the exact diff hunk boundary; snap to
-            # the nearest valid line within a small window
-            # rather than dropping the finding outright.
-            candidates = [
-                l for l in file_lines
-                if abs(l - line) <= 3
-            ]
-
-            if candidates:
-                target_line = min(
-                    candidates,
-                    key=lambda l: abs(l - line)
-                )
-            else:
-                print(f"Cannot map finding: {file}:{line}")
-                continue
+        if candidates:
+            target = {
+                "line": min(candidates, key=lambda l: abs(l - line)),
+                "side": "RIGHT",
+            }
+        else:
+            # deleted file or line outside the diff
+            target = {"subject_type": "file"}
 
         severity = finding.get("severity", "MEDIUM")
         title = finding.get("title", "Code review finding")
@@ -117,15 +139,8 @@ def map_findings(
 
         comments.append({
             "path": file,
-            "line": target_line,
-            "side": "RIGHT",
-            "body": (
-                f"**{severity} — {title}**\n\n"
-                f"{body}\n\n"
-                "reviewed by "
-                f"OVH {review_model} "
-                f"with reasoning effort {reasoning_effort}"
-            )
+            **target,
+            "body": f"**{severity} — {title}**\n\n{body}",
         })
 
     return comments
@@ -223,105 +238,45 @@ def main():
     # Build inline comments
     # --------------------------------------------------------
 
-    comments = map_findings(
-        findings,
-        valid_lines,
-        review_model,
-        reasoning_effort,
-    )
+    comments = map_findings(findings, valid_lines, diff_files(diff))
 
-    comments = comments[:50]
+    posted = existing_keys(repo, pr)
+    comments = [
+        c for c in comments
+        if comment_key(c["path"], c["body"]) not in posted
+    ][:50]
 
-    summary = review.get(
-        "summary",
-        "AI code review completed.",
-    )
+    if not comments:
+        print("No new findings, nothing to publish.")
+        return
 
-    risk = review.get(
-        "risk",
-        "LOW",
-    )
+    # Post standalone comments: a review would need a summary body.
+    head_sha = gh_api(f"repos/{repo}/pulls/{pr}", "--jq", ".head.sha").strip()
+    failed = 0
 
-    review_body = (
-        f"## 🤖 {args.review_title}\n\n"
-        f"**Risk:** `{risk}`\n\n"
-        f"{summary}\n\n"
-        "Review context:\n"
-        "- build.sbt, project/*\n"
-        "- Complete BEFORE source\n"
-        "- Complete AFTER source\n"
-        "- Complete PR diff\n\n"
-        "reviewed by "
-        f"OVH {review_model} "
-        f"with reasoning effort {reasoning_effort}"
-    )
-
-    # --------------------------------------------------------
-    # Try full review with inline comments.
-    # --------------------------------------------------------
-
-    payload = {
-        "body": review_body,
-        "event": "COMMENT",
-        "comments": comments,
-    }
-
-    result = subprocess.run(
-        [
-            "gh",
-            "api",
-            f"repos/{repo}/pulls/{pr}/reviews",
-            "--method",
-            "POST",
-            "--input",
-            "-"
-        ],
-        input=json.dumps(payload),
-        text=True,
-        capture_output=True
-    )
-
-    if result.returncode != 0:
-        print(
-            "Inline comment review failed, "
-            "falling back to summary-only:"
-        )
-        print("STDOUT:", result.stdout)
-        print("STDERR:", result.stderr)
-
-        fallback_payload = {
-            "body": review_body,
-            "event": "COMMENT",
-        }
-
+    for comment in comments:
         result = subprocess.run(
             [
-                "gh",
-                "api",
-                f"repos/{repo}/pulls/{pr}/reviews",
-                "--method",
-                "POST",
-                "--input",
-                "-"
+                "gh", "api",
+                f"repos/{repo}/pulls/{pr}/comments",
+                "--method", "POST",
+                "--input", "-",
             ],
-            input=json.dumps(fallback_payload),
+            input=json.dumps({**comment, "commit_id": head_sha}),
             text=True,
-            capture_output=True
+            capture_output=True,
         )
 
         if result.returncode != 0:
-            print("STDOUT:", result.stdout)
-            print("STDERR:", result.stderr)
-            raise SystemExit(result.returncode)
+            failed += 1
+            print(f"Failed: {comment['path']}:{comment.get('line', 'file')}")
+            print(comment["body"])
+            print(result.stderr)
 
-        print(
-            "Published summary-only review "
-            "(inline comments failed)."
-        )
-    else:
-        print(
-            f"Published {len(comments)} inline comments."
-        )
+    print(f"Published {len(comments) - failed} inline comments.")
+
+    if failed:
+        raise SystemExit(f"{failed} comments could not be published.")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,43 @@
+name: Scala AI PR Description
+description: Summarise the changes in the pull request description
+
+inputs:
+  model:
+    required: true
+    description: "The model name"
+  api_key:
+    required: true
+    description: "API key for the selected provider"
+  base_url:
+    required: true
+    description: "OpenAI-compatible API base URL"
+  pr_number:
+    required: true
+    description: "Pull request number"
+  reasoning_effort:
+    required: false
+    default: ""
+    description: "Reasoning depth"
+  max_tokens:
+    required: false
+    default: "60000"
+    description: "Maximum tokens for the AI model"
+
+runs:
+  using: composite
+  steps:
+    - name: Update PR description
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPOSITORY: ${{ github.repository }}
+        PR_NUMBER: ${{ inputs.pr_number }}
+        MODEL: ${{ inputs.model }}
+        API_KEY: ${{ inputs.api_key }}
+        BASE_URL: ${{ inputs.base_url }}
+        REASONING_EFFORT: ${{ inputs.reasoning_effort }}
+        MAX_TOKENS: ${{ inputs.max_tokens }}
+      run: |
+        set -euo pipefail
+        python3 -m pip install --quiet openai
+        python3 "$GITHUB_ACTION_PATH/scripts/describe_pr.py"
