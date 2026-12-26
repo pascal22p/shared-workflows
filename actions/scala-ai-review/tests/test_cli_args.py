@@ -78,7 +78,7 @@ def test_standalone_pr_review_help():
     assert "--repository" in result.stdout
     assert "--pr" in result.stdout
     assert "--github-token" in result.stdout
-    assert "--openai-token" in result.stdout
+    assert "--api-key" in result.stdout
     assert "--model" in result.stdout
     assert "--reasoning-effort" in result.stdout
     assert "--temperature" in result.stdout
