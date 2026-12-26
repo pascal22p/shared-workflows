@@ -240,19 +240,24 @@ def main():
         help="GitHub API token.",
     )
     parser.add_argument(
-        "--openai-token",
+        "--api-key",
         required=True,
-        help="OVH AI Endpoints API token.",
+        help="API key for the selected AI provider.",
+    )
+    parser.add_argument(
+        "--base-url",
+        default="https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+        help="OpenAI-compatible API base URL.",
     )
     parser.add_argument(
         "--model",
         required=True,
-        help="OVH AI model.",
+        help="AI model identifier.",
     )
     parser.add_argument(
         "--reasoning-effort",
-        required=True,
-        help="Reasoning effort.",
+        default="",
+        help="Reasoning effort, if supported by the model.",
     )
     parser.add_argument(
         "--temperature",
@@ -367,21 +372,23 @@ def main():
         exist_ok=True,
     )
 
-    run_dir = (
-            output_root
-            / f"pr-{args.pr}-{args.model}-{args.reasoning_effort}-{timestamp}"
-    )
+    run_name = f"pr-{args.pr}-{args.model}"
+
+    if args.reasoning_effort:
+        run_name += f"-{args.reasoning_effort}"
+
+    run_dir = output_root / f"{run_name}-{timestamp}"
 
     suffix = 1
 
     while run_dir.exists():
-        run_dir = (
-                output_root
-                / (
-                    f"pr-{args.pr}-{args.model}-"
-                    f"{args.reasoning_effort}-{timestamp}-{suffix}"
-                )
-        )
+        run_name = f"pr-{args.pr}-{args.model}"
+
+        if args.reasoning_effort:
+            run_name += f"-{args.reasoning_effort}"
+
+        run_dir = output_root / f"{run_name}-{timestamp}-{suffix}"
+
         suffix += 1
 
     run_dir.mkdir(
@@ -527,12 +534,14 @@ def main():
         run_dir,
         "--model",
         args.model,
+        "--base-url",
+        args.base_url,
         "--reasoning-effort",
         args.reasoning_effort,
         "--temperature",
         str(args.temperature),
         "--api-key",
-        args.openai_token,
+        args.api_key,
         "--max-tokens",
         str(args.max_tokens),
         )
@@ -542,12 +551,14 @@ def main():
         run_dir,
         "--model",
         args.model,
+        "--base-url",
+        args.base_url,
         "--reasoning-effort",
         args.reasoning_effort,
         "--temperature",
         str(args.temperature),
         "--api-key",
-        args.openai_token,
+        args.api_key,
         "--max-tokens",
         str(args.max_tokens),
         )
@@ -557,12 +568,14 @@ def main():
         run_dir,
         "--model",
         args.model,
+        "--base-url",
+        args.base_url,
         "--reasoning-effort",
         args.reasoning_effort,
         "--temperature",
         str(args.temperature),
         "--api-key",
-        args.openai_token,
+        args.api_key,
         "--max-tokens",
         str(args.max_tokens),
         )
@@ -602,12 +615,14 @@ def main():
             job["context_file"],
             "--model",
             args.model,
+            "--base-url",
+            args.base_url,
             "--reasoning-effort",
             args.reasoning_effort,
             "--temperature",
             str(args.temperature),
             "--api-key",
-            args.openai_token,
+            args.api_key,
             "--max-tokens",
             str(args.max_tokens),
             )
