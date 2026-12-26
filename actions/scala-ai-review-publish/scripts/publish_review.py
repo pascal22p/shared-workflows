@@ -87,9 +87,17 @@ def existing_keys(repo: str, pr: int) -> set[tuple[str, str]]:
     return {comment_key(row["path"], row["body"]) for row in rows}
 
 
+def diff_files(diff: str) -> set[str]:
+    """
+    Every file in the diff, including deleted files.
+    """
+    return set(re.findall(r"^diff --git a/.+? b/(.+)$", diff, re.MULTILINE))
+
+
 def map_findings(
         findings: list[dict],
         valid_lines: dict[str, set[int]],
+        changed_files: set[str],
 ) -> list[dict]:
     """
     Map AI findings to valid lines in the diff, snapping to nearest valid line if needed.
@@ -100,35 +108,30 @@ def map_findings(
         file = finding.get("file")
         line = finding.get("line")
 
-        if not file or not line:
+        if file not in changed_files:
+            print(f"Not in the diff, cannot comment: {finding}")
             continue
 
         try:
             line = int(line)
-        except Exception:
-            continue
+        except (TypeError, ValueError):
+            line = None
 
-        file_lines = valid_lines.get(file, set())
-        target_line = line
+        # AI line numbers are sometimes slightly off: snap to the
+        # nearest valid line within a small window.
+        candidates = [
+            l for l in valid_lines.get(file, set())
+            if line is not None and abs(l - line) <= 3
+        ]
 
-        if line not in file_lines:
-            # AI line numbers are sometimes off by one or
-            # two from the exact diff hunk boundary; snap to
-            # the nearest valid line within a small window
-            # rather than dropping the finding outright.
-            candidates = [
-                l for l in file_lines
-                if abs(l - line) <= 3
-            ]
-
-            if candidates:
-                target_line = min(
-                    candidates,
-                    key=lambda l: abs(l - line)
-                )
-            else:
-                print(f"Cannot map finding: {file}:{line}")
-                continue
+        if candidates:
+            target = {
+                "line": min(candidates, key=lambda l: abs(l - line)),
+                "side": "RIGHT",
+            }
+        else:
+            # deleted file or line outside the diff
+            target = {"subject_type": "file"}
 
         severity = finding.get("severity", "MEDIUM")
         title = finding.get("title", "Code review finding")
@@ -136,9 +139,8 @@ def map_findings(
 
         comments.append({
             "path": file,
-            "line": target_line,
-            "side": "RIGHT",
-            "body": f"**{severity} — {title}**\n\n{body}"
+            **target,
+            "body": f"**{severity} — {title}**\n\n{body}",
         })
 
     return comments
@@ -236,7 +238,7 @@ def main():
     # Build inline comments
     # --------------------------------------------------------
 
-    comments = map_findings(findings, valid_lines)
+    comments = map_findings(findings, valid_lines, diff_files(diff))
 
     posted = existing_keys(repo, pr)
     comments = [
@@ -267,7 +269,7 @@ def main():
 
         if result.returncode != 0:
             failed += 1
-            print(f"Failed: {comment['path']}:{comment['line']}")
+            print(f"Failed: {comment['path']}:{comment.get('line', 'file')}")
             print(comment["body"])
             print(result.stderr)
 

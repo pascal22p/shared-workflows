@@ -6,7 +6,7 @@ scripts_dir = str(Path(__file__).resolve().parent.parent.parent / "scala-ai-revi
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
-from publish_review import parse_diff, map_findings, comment_key
+from publish_review import parse_diff, map_findings, comment_key, diff_files
 
 
 def test_parse_diff():
@@ -42,7 +42,7 @@ def test_map_findings_exact_match():
         {"file": "file1.scala", "line": 3, "title": "Test Finding", "body": "Body", "severity": "HIGH"}
     ]
     
-    comments = map_findings(findings, valid_lines)
+    comments = map_findings(findings, valid_lines, {"file1.scala"})
     
     assert len(comments) == 1
     assert comments[0]["path"] == "file1.scala"
@@ -57,21 +57,35 @@ def test_map_findings_snap_to_nearest():
         {"file": "file1.scala", "line": 5, "title": "Off-by-one", "body": "Body"}
     ]
     
-    comments = map_findings(findings, valid_lines)
+    comments = map_findings(findings, valid_lines, {"file1.scala"})
     
     assert len(comments) == 1
     assert comments[0]["line"] == 4  # Snapped to nearest valid line (4 is closer to 5 than 7)
 
 
-def test_map_findings_too_far():
+def test_map_findings_too_far_becomes_file_comment():
     valid_lines = {"file1.scala": {1, 2, 10, 11}}
-    findings = [
-        {"file": "file1.scala", "line": 6, "title": "Too far", "body": "Body"}
-    ]
-    
-    comments = map_findings(findings, valid_lines)
-    
-    assert len(comments) == 0  # 6 is > 3 away from any valid line
+    findings = [{"file": "file1.scala", "line": 6, "title": "Too far", "body": "Body"}]
+
+    comments = map_findings(findings, valid_lines, {"file1.scala"})
+
+    assert comments[0]["subject_type"] == "file"
+    assert "line" not in comments[0]
+
+
+def test_map_findings_deleted_file():
+    diff = """diff --git a/gone.scala b/gone.scala
+deleted file mode 100644
+--- a/gone.scala
++++ /dev/null
+@@ -1 +0,0 @@
+-removed
+"""
+    findings = [{"file": "gone.scala", "line": 1, "title": "Removed", "body": "Body"}]
+
+    comments = map_findings(findings, parse_diff(diff), diff_files(diff))
+
+    assert comments[0]["subject_type"] == "file"
 
 
 def test_comment_key_ignores_severity_and_old_footer():
