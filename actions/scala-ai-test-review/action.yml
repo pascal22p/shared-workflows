@@ -7,7 +7,9 @@ inputs:
     required: true
   reasoning_effort:
     description: "Reasoning depth"
-    required: true
+    required: false
+    default: ""
+    
   temperature:
     description: "Temperature for the AI model"
     required: false
@@ -16,9 +18,17 @@ inputs:
     description: "Maximum tokens for the AI model"
     required: false
     default: "40000"
+  base_url:
+    description: "OpenAI-compatible API base URL"
+    required: false
+    default: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"
+  api_key:
+    description: "API key for the selected provider"
+    required: false
+  # Kept for compatibility with existing callers.
   ovh_api_key:
-    description: "OVH AI Endpoints API key"
-    required: true
+    description: "legacy OVH AI Endpoints API key"
+    required: false
   pr_number:
     description: "Pull request number"
     required: true
@@ -84,5 +94,6 @@ runs:
           --model "${{ inputs.model }}" \
           --reasoning-effort "${{ inputs.reasoning_effort }}" \
           --temperature "${{ inputs.temperature }}" \
-          --api-key "${{ inputs.ovh_api_key }}" \
+          --base-url "${{ inputs.base_url }}" \
+          --api-key "${{ inputs.api_key != '' && inputs.api_key || inputs.ovh_api_key }}" \
           --max-tokens "${{ inputs.max_tokens }}"

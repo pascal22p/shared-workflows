@@ -25,6 +25,7 @@ def run_cleanup(
         model: str,
         reasoning_effort: str,
         temperature: float,
+        base_url: str,
         api_key: str,
         max_tokens: int
 ) -> dict:
@@ -72,14 +73,14 @@ def run_cleanup(
 """
 
     client = OpenAI(
-        base_url="https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+        base_url=base_url,
         api_key=api_key,
         timeout=1800.0,
         max_retries=0,
     )
 
     try:
-        response = client.chat.completions.create(
+        request = dict(
             model=model,
             messages=[
                 {
@@ -93,10 +94,15 @@ def run_cleanup(
             ],
             temperature=temperature,
             response_format={"type": "json_object"},
-            reasoning_effort=reasoning_effort,
             max_tokens=max_tokens,
             timeout=1800.0,
         )
+
+        if reasoning_effort:
+            request["reasoning_effort"] = reasoning_effort
+
+        response = client.chat.completions.create(**request)
+
     except Exception as exc:
         duration_seconds = time.perf_counter() - start_time
 
@@ -449,14 +455,21 @@ def main():
         "--model",
         type=str,
         required=True,
-        help="The OVH model name.",
+        help="The model name.",
     )
 
     parser.add_argument(
         "--reasoning-effort",
         type=str,
-        required=True,
+        default="",
         help="Reasoning depth for cleanup.",
+    )
+
+    parser.add_argument(
+            "--base-url",
+            type=str,
+        default="https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+        help="OpenAI-compatible API base URL.",
     )
 
     parser.add_argument(
@@ -470,7 +483,7 @@ def main():
         "--api-key",
         type=str,
         required=True,
-        help="OVH AI Endpoints API key.",
+        help="AI Endpoints API key.",
     )
 
     parser.add_argument(
@@ -491,6 +504,7 @@ def main():
         model=args.model,
         reasoning_effort=args.reasoning_effort,
         temperature=args.temperature,
+        base_url=args.base_url,
         api_key=args.api_key,
         max_tokens=args.max_tokens,
     )

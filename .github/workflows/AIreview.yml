@@ -9,14 +9,21 @@ on:
         type: string
 
       model:
-        description: "The model name as defined in OVH"
+        description: "The model name"
         required: true
         type: string
 
       reasoning_effort:
         description: "Reasoning depth"
-        required: true
+        required: false
         type: string
+        default: ""
+
+      base_url:
+        description: "OpenAI-compatible API base URL"
+        required: false
+        type: string
+        default: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"
 
       temperature:
         description: "Temperature for the AI model"
@@ -32,7 +39,9 @@ on:
 
     secrets:
       OVH_AI_ENDPOINTS_API_KEY:
-        required: true
+        required: false
+      MISTRAL_API_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -115,7 +124,8 @@ jobs:
           reasoning_effort: ${{ inputs.reasoning_effort }}
           temperature: ${{ inputs.temperature }}
           max_tokens: ${{ inputs.max_tokens }}
-          ovh_api_key: ${{ secrets.OVH_AI_ENDPOINTS_API_KEY }}
+          base_url: ${{ inputs.base_url }}
+          api_key: ${{ secrets.MISTRAL_API_KEY != '' && secrets.MISTRAL_API_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
           pr_number: ${{ needs.prepare.outputs.pr_number }}
 
       - name: Cleanup Scala AI Review
@@ -125,7 +135,8 @@ jobs:
           reasoning_effort: ${{ inputs.reasoning_effort }}
           temperature: ${{ inputs.temperature }}
           max_tokens: ${{ inputs.max_tokens }}
-          ovh_api_key: ${{ secrets.OVH_AI_ENDPOINTS_API_KEY }}
+          base_url: ${{ inputs.base_url }}
+          api_key: ${{ secrets.MISTRAL_API_KEY != '' && secrets.MISTRAL_API_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
           review_file: review.json
           output_file: review-final.json
           log_file: review-log.json
@@ -164,7 +175,8 @@ jobs:
           reasoning_effort: ${{ inputs.reasoning_effort }}
           temperature: ${{ inputs.temperature }}
           max_tokens: ${{ inputs.max_tokens }}
-          ovh_api_key: ${{ secrets.OVH_AI_ENDPOINTS_API_KEY }}
+          base_url: ${{ inputs.base_url }}
+          api_key: ${{ secrets.MISTRAL_API_KEY != '' && secrets.MISTRAL_API_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
           pr_number: ${{ needs.prepare.outputs.pr_number }}
 
       - name: Cleanup Scala AI Review
@@ -174,7 +186,8 @@ jobs:
           reasoning_effort: ${{ inputs.reasoning_effort }}
           temperature: ${{ inputs.temperature }}
           max_tokens: ${{ inputs.max_tokens }}
-          ovh_api_key: ${{ secrets.OVH_AI_ENDPOINTS_API_KEY }}
+          base_url: ${{ inputs.base_url }}
+          api_key: ${{ secrets.MISTRAL_API_KEY != '' && secrets.MISTRAL_API_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
           review_file: review-test.json
           output_file: review-test-final.json
           log_file: review-test-log.json
@@ -212,7 +225,8 @@ jobs:
           reasoning_effort: ${{ inputs.reasoning_effort }}
           temperature: ${{ inputs.temperature }}
           max_tokens: ${{ inputs.max_tokens }}
-          ovh_api_key: ${{ secrets.OVH_AI_ENDPOINTS_API_KEY }}
+          base_url: ${{ inputs.base_url }}
+          api_key: ${{ secrets.MISTRAL_API_KEY != '' && secrets.MISTRAL_API_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
           pr_number: ${{ needs.prepare.outputs.pr_number }}
 
       - name: Cleanup Scala AI Review
@@ -222,7 +236,8 @@ jobs:
           reasoning_effort: ${{ inputs.reasoning_effort }}
           temperature: ${{ inputs.temperature }}
           max_tokens: ${{ inputs.max_tokens }}
-          ovh_api_key: ${{ secrets.OVH_AI_ENDPOINTS_API_KEY }}
+          base_url: ${{ inputs.base_url }}
+          api_key: ${{ secrets.MISTRAL_API_KEY != '' && secrets.MISTRAL_API_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
           review_file: review-frontend.json
           output_file: review-frontend-final.json
           log_file: review-frontend-log.json
