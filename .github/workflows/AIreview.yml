@@ -38,9 +38,9 @@ on:
         default: "60000"
 
     secrets:
-      OVH_AI_ENDPOINTS_API_KEY:
+      OPEN_AI_KEY:
         required: false
-      MISTRAL_API_KEY:
+      OVH_AI_ENDPOINTS_API_KEY:
         required: false
 
 permissions:
@@ -124,7 +124,7 @@ jobs:
           reasoning_effort: ${{ inputs.reasoning_effort }}
           max_tokens: ${{ inputs.max_tokens }}
           base_url: ${{ inputs.base_url }}
-          api_key: ${{ secrets.MISTRAL_API_KEY != '' && secrets.MISTRAL_API_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
+          api_key: ${{ secrets.OPEN_AI_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
           pr_number: ${{ needs.prepare.outputs.pr_number }}
 
   # ============================================================
@@ -151,7 +151,7 @@ jobs:
           temperature: ${{ inputs.temperature }}
           max_tokens: ${{ inputs.max_tokens }}
           base_url: ${{ inputs.base_url }}
-          api_key: ${{ secrets.MISTRAL_API_KEY != '' && secrets.MISTRAL_API_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
+          api_key: ${{ secrets.OPEN_AI_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
           pr_number: ${{ needs.prepare.outputs.pr_number }}
 
       - name: Cleanup Scala AI Review
@@ -162,7 +162,7 @@ jobs:
           temperature: ${{ inputs.temperature }}
           max_tokens: ${{ inputs.max_tokens }}
           base_url: ${{ inputs.base_url }}
-          api_key: ${{ secrets.MISTRAL_API_KEY != '' && secrets.MISTRAL_API_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
+          api_key: ${{ secrets.OPEN_AI_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
           review_file: review.json
           output_file: review-final.json
           log_file: review-log.json
@@ -199,7 +199,7 @@ jobs:
           temperature: ${{ inputs.temperature }}
           max_tokens: ${{ inputs.max_tokens }}
           base_url: ${{ inputs.base_url }}
-          api_key: ${{ secrets.MISTRAL_API_KEY != '' && secrets.MISTRAL_API_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
+          api_key: ${{ secrets.OPEN_AI_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
           pr_number: ${{ needs.prepare.outputs.pr_number }}
 
       - name: Cleanup Scala AI Review
@@ -210,7 +210,7 @@ jobs:
           temperature: ${{ inputs.temperature }}
           max_tokens: ${{ inputs.max_tokens }}
           base_url: ${{ inputs.base_url }}
-          api_key: ${{ secrets.MISTRAL_API_KEY != '' && secrets.MISTRAL_API_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
+          api_key: ${{ secrets.OPEN_AI_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
           review_file: review-test.json
           output_file: review-test-final.json
           log_file: review-test-log.json
@@ -247,7 +247,7 @@ jobs:
           temperature: ${{ inputs.temperature }}
           max_tokens: ${{ inputs.max_tokens }}
           base_url: ${{ inputs.base_url }}
-          api_key: ${{ secrets.MISTRAL_API_KEY != '' && secrets.MISTRAL_API_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
+          api_key: ${{ secrets.OPEN_AI_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
           pr_number: ${{ needs.prepare.outputs.pr_number }}
 
       - name: Cleanup Scala AI Review
@@ -258,7 +258,7 @@ jobs:
           temperature: ${{ inputs.temperature }}
           max_tokens: ${{ inputs.max_tokens }}
           base_url: ${{ inputs.base_url }}
-          api_key: ${{ secrets.MISTRAL_API_KEY != '' && secrets.MISTRAL_API_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
+          api_key: ${{ secrets.OPEN_AI_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
           review_file: review-frontend.json
           output_file: review-frontend-final.json
           log_file: review-frontend-log.json
@@ -297,6 +297,6 @@ jobs:
           model: ${{ inputs.model }}
           reasoning_effort: ${{ inputs.reasoning_effort }}
           base_url: ${{ inputs.base_url }}
-          api_key: ${{ secrets.MISTRAL_API_KEY != '' && secrets.MISTRAL_API_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
+          api_key: ${{ secrets.OPEN_AI_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
           pr_number: ${{ needs.prepare.outputs.pr_number }}
           review_files: review-final.json review-test-final.json review-frontend-final.json

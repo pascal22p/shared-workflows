@@ -61,7 +61,7 @@ jobs:
       model: "chosen-model-name"
       reasoning_effort: "high"
     secrets:
-      OVH_AI_ENDPOINTS_API_KEY: ${{ secrets.OVH_AI_ENDPOINTS_API_KEY }}
+      OPEN_AI_KEY: ${{ secrets.OPEN_AI_KEY }}
 ```
 
 ---
