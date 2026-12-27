@@ -1,70 +1,98 @@
 # Shared Workflows
 
-This repository contains shared GitHub Actions and workflows used for code quality and automated reviews, primarily focused on Scala projects.
+Reusable GitHub Actions for AI code review of Scala projects, using any OpenAI-compatible API.
 
-## Actions
+Pull request code and diffs are sent to the configured model provider. Check that this is acceptable before enabling it on a private repository.
 
-### Scala AI Review Components
+## What it does
 
-The AI review process is split into several specialized actions to provide focused feedback on different parts of the codebase. All review actions leverage SemanticDB information (where applicable) and OVH AI Endpoints.
+The [`AIreview.yml`](.github/workflows/AIreview.yml) workflow:
 
-#### 1. Core Review (`actions/scala-ai-review`)
-Performs the primary automated code review on Scala logic and implementation.
+1. Gathers the diff and the changed files.
+2. Writes a summary of the changes in the pull request description.
+3. Runs three reviews in parallel (code, tests and frontend), each followed by a cleanup pass.
+4. Removes duplicate findings, including ones already posted, and publishes the rest as individual review comments.
 
-#### 2. Test Review (`actions/scala-ai-test-review`)
-Specialized review for Scala test files, focusing on test coverage, style, and correctness.
+Deduplication is done by the model, so it can occasionally miss a duplicate or drop a distinct finding.
 
-#### 3. Frontend Review (`actions/scala-ai-frontend-review`)
-Focused on frontend-related files (JS, CSS, etc.) within the Scala project.
+## Usage
 
-#### Common Features
-- **Before/After Analysis**: Captures both original and modified versions of files for comprehensive comparison.
-- **Multi-Model Support**: Configurable to use various models available through OVH AI Endpoints.
-- **Automated Feedback**: Automatically publishes AI-generated comments as a review on the Pull Request.
-
-#### Inputs (Review Actions)
-| Name | Description | Required |
-|------|-------------|----------|
-| `model` | The OVH AI model name to use. | Yes |
-| `reasoning_effort` | Reasoning depth for the model (e.g., `low`, `medium`, `high`). | Yes |
-| `ovh_api_key` | API key for OVH AI Endpoints. | Yes |
-| `pr_number` | The number of the Pull Request to review. | Yes |
-
-#### Preparation Action (`actions/scala-ai-review-prepare`)
-A prerequisite action that gathers the necessary context (diffs, files, SemanticDB) used by the review components.
-
-#### Requirements
-- Python 3.x with `openai` packages (installed automatically by the actions).
-- An active OVH AI Endpoints API key.
-
----
-
-## Workflows
-
-### AI Review Workflow (`.github/workflows/AIreview.yml`)
-
-A reusable workflow (`workflow_call`) that orchestrates the Scala AI Review components. It runs the preparation step followed by three parallel review jobs for core code, tests, and frontend.
-
-#### Workflow Jobs:
-1. **Prepare**: Gathers context and uploads it as an artifact.
-2. **Code Review**: Executes the Core AI review.
-3. **Test Review**: Executes the Test AI review.
-4. **Frontend Review**: Executes the Frontend AI review.
-
-#### Usage Example:
 ```yaml
+name: AI review
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+  actions: read
+
 jobs:
   review:
-    uses: pascal22p/shared-workflows/.github/workflows/AIreview.yml@{version}
+    uses: pascal22p/shared-workflows/.github/workflows/AIreview.yml@main
     with:
       run_id: ${{ github.run_id }}
       model: "chosen-model-name"
-      reasoning_effort: "high"
     secrets:
       OPEN_AI_KEY: ${{ secrets.OPEN_AI_KEY }}
 ```
 
----
+Pull requests from forks are not supported by this example, as they do not receive secrets.
+
+If the review is triggered by `workflow_run` after your CI, pass `${{ github.event.workflow_run.id }}` as `run_id`.
+
+## Configuration
+
+| Name | Kind | Required | Default | Description |
+|------|------|----------|---------|-------------|
+| `run_id` | input | Yes | | Workflow run used to find the pull request |
+| `model` | input | Yes | | Model name |
+| `base_url` | input | No | `https://oai.endpoints.kepler.ai.cloud.ovh.net/v1` | API base URL (OVH AI Endpoints) |
+| `reasoning_effort` | input | No | empty | For example `low`, `medium` or `high`, if the model supports it |
+| `temperature` | input | No | `0.2` | Model temperature |
+| `max_tokens` | input | No | `60000` | Maximum output tokens |
+| `OPEN_AI_KEY` | secret | Yes | | API key for the provider at `base_url` |
+
+## Running locally
+
+`standalone_pr_review.py` reviews a pull request and writes the result to files under `review-runs/`. It does not post anything to GitHub. Run it from the root of this repository. It needs Python 3, Bash, the GitHub CLI (`gh`) and `jq`.
+
+```bash
+pip install openai
+
+python3 standalone_pr_review.py \
+  --repository owner/repository \
+  --pr 123 \
+  --github-token "$GITHUB_TOKEN" \
+  --api-key "$OPEN_AI_KEY" \
+  --model "chosen-model-name"
+```
+
+Run with `--help` for the other options. The default `--max-tokens` is `40000`.
+
+## Actions
+
+| Action | Purpose |
+|--------|---------|
+| `scala-ai-review-prepare` | Gathers the review context |
+| `scala-ai-review-describe` | Summarises the changes in the description |
+| `scala-ai-review` | Reviews the implementation |
+| `scala-ai-test-review` | Reviews the tests |
+| `scala-ai-frontend-review` | Reviews frontend files |
+| `scala-ai-review-cleanup` | Filters one review's findings |
+| `scala-ai-review-publish` | Deduplicates and publishes findings |
+
+## Tests
+
+```bash
+pip install pytest openai
+python3 -m pytest actions/scala-ai-review/tests
+```
+
+## Use of AI
+
+AI was used to write the code in this repository.
 
 ## License
 
