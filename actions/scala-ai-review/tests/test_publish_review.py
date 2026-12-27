@@ -6,7 +6,7 @@ scripts_dir = str(Path(__file__).resolve().parent.parent.parent / "scala-ai-revi
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
-from publish_review import parse_diff, map_findings, comment_key, diff_files
+from publish_review import parse_diff, map_findings, diff_files, deduplicate
 
 
 def test_parse_diff():
@@ -88,8 +88,11 @@ deleted file mode 100644
     assert comments[0]["subject_type"] == "file"
 
 
-def test_comment_key_ignores_severity_and_old_footer():
-    old = "**HIGH — Missing check**\n\nOld body\n\nreviewed by OVH m"
-    new = "**LOW — missing check**\n\nNew body"
+def test_deduplicate_uses_model_choice_and_survives_bad_reply():
+    comments = [
+        {"path": "a.scala", "body": "one"},
+        {"path": "b.scala", "body": "same as one"},
+    ]
 
-    assert comment_key("a.scala", old) == comment_key("a.scala", new)
+    assert deduplicate(comments, [], lambda s, u: '{"keep": [0]}') == comments[:1]
+    assert deduplicate(comments, [], lambda s, u: "not json") == comments
