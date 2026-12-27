@@ -66,8 +66,7 @@ def test_publish_review_help():
     assert "--pr-number" in result.stdout
     assert "--model" in result.stdout
     assert "--reasoning-effort" in result.stdout
-    assert "--review-file" in result.stdout
-    assert "--review-title" in result.stdout
+    assert "--review-files" in result.stdout
     assert "--context-dir" in result.stdout
 
 

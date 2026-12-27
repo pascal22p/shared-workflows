@@ -1,21 +1,25 @@
 name: Scala AI Review Publish
-description: Publish a Scala AI review to GitHub
+description: Deduplicate the findings of all reviews and publish them
 
 inputs:
   model:
-    description: "The OVH model name"
+    description: "The model name"
+    required: true
+  api_key:
+    description: "API key for the selected provider"
+    required: true
+  base_url:
+    description: "OpenAI-compatible API base URL"
     required: true
   reasoning_effort:
     description: "Reasoning depth"
-    required: true
+    required: false
+    default: ""
   pr_number:
     description: "Pull request number"
     required: true
-  review_file:
-    description: "Review JSON relative to review-context"
-    required: true
-  review_title:
-    description: "Title of the review"
+  review_files:
+    description: "Space-separated review JSON files in review-context"
     required: true
 
 runs:
@@ -25,12 +29,14 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
+        API_KEY: ${{ inputs.api_key }}
+        BASE_URL: ${{ inputs.base_url }}
       run: |
         set -euo pipefail
+        python3 -m pip install --quiet openai
         python3 "$GITHUB_ACTION_PATH/scripts/publish_review.py" \
           --repository "${{ github.repository }}" \
           --pr-number "${{ inputs.pr_number }}" \
           --model "${{ inputs.model }}" \
           --reasoning-effort "${{ inputs.reasoning_effort }}" \
-          --review-file "${{ inputs.review_file }}" \
-          --review-title "${{ inputs.review_title }}"
+          --review-files ${{ inputs.review_files }}

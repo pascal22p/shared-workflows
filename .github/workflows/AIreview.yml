@@ -168,15 +168,12 @@ jobs:
           log_file: review-log.json
           context_file: context-code-review.md
 
-      - name: Publish GitHub review
-        uses: pascal22p/shared-workflows/actions/scala-ai-review-publish@main
+      - name: Upload findings
+        uses: actions/upload-artifact@v7
         with:
-          model: ${{ inputs.model }}
-          reasoning_effort: ${{ inputs.reasoning_effort }}
-          pr_number: ${{ needs.prepare.outputs.pr_number }}
-          review_file: review-final.json
-          review_title: "Scala AI Backend Code Review"
-
+          name: scala-ai-result-code
+          path: review-context/review-final.json
+          overwrite: true
 
   # ============================================================
   # Test-only review
@@ -219,14 +216,12 @@ jobs:
           log_file: review-test-log.json
           context_file: context-test-review.md
 
-      - name: Publish GitHub review
-        uses: pascal22p/shared-workflows/actions/scala-ai-review-publish@main
+      - name: Upload findings
+        uses: actions/upload-artifact@v7
         with:
-          model: ${{ inputs.model }}
-          reasoning_effort: ${{ inputs.reasoning_effort }}
-          pr_number: ${{ needs.prepare.outputs.pr_number }}
-          review_file: review-test-final.json
-          review_title: "Scala AI Test Code Review"
+          name: scala-ai-result-test
+          path: review-context/review-test-final.json
+          overwrite: true
 
   # ============================================================
   # Frontend elements review
@@ -268,12 +263,40 @@ jobs:
           output_file: review-frontend-final.json
           log_file: review-frontend-log.json
           context_file: context-frontend-review.md
-          
+
+      - name: Upload findings
+        uses: actions/upload-artifact@v7
+        with:
+          name: scala-ai-result-frontend
+          path: review-context/review-frontend-final.json
+          overwrite: true
+
+  # ============================================================
+  # Deduplicate and publish
+  # ============================================================
+
+  publish:
+    name: Scala AI Publish Review
+    needs: [prepare, code-review, test-review, frontend-review]
+    # publish what succeeded even if one review failed
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    runs-on: ubuntu-26.04
+
+    steps:
+
+      - name: Download findings
+        uses: actions/download-artifact@v8
+        with:
+          pattern: scala-ai-result-*
+          path: review-context
+          merge-multiple: true
+
       - name: Publish GitHub review
         uses: pascal22p/shared-workflows/actions/scala-ai-review-publish@main
         with:
           model: ${{ inputs.model }}
           reasoning_effort: ${{ inputs.reasoning_effort }}
+          base_url: ${{ inputs.base_url }}
+          api_key: ${{ secrets.MISTRAL_API_KEY != '' && secrets.MISTRAL_API_KEY || secrets.OVH_AI_ENDPOINTS_API_KEY }}
           pr_number: ${{ needs.prepare.outputs.pr_number }}
-          review_file: review-frontend-final.json
-          review_title: "Scala AI Frontend Code Review"
+          review_files: review-final.json review-test-final.json review-frontend-final.json
