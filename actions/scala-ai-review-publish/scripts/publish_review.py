@@ -69,13 +69,50 @@ def parse_diff(diff: str) -> dict[str, set[int]]:
 
 def existing_comments(repo: str, pr: int) -> list[dict]:
     """
-    Every inline comment the bot has already posted.
+    Inline comments posted by the bot in unresolved review threads.
+
+    Resolved threads are deliberately excluded: if the underlying issue is
+    still present, a later review must be able to report it again.
+    """
+    owner, name = repo.split("/", 1)
+    query = """
+        query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+          repository(owner: $owner, name: $name) {
+            pullRequest(number: $number) {
+              reviewThreads(first: 100, after: $endCursor) {
+                nodes {
+                  isResolved
+                  path
+                  comments(first: 100) {
+                    nodes {
+                      author { login }
+                      body
+                    }
+                  }
+                }
+                pageInfo { hasNextPage endCursor }
+              }
+            }
+          }
+        }
     """
     output = gh_api(
-        f"repos/{repo}/pulls/{pr}/comments",
+        "graphql",
         "--paginate",
+        "-f",
+        f"query={query}",
+        "-F",
+        f"owner={owner}",
+        "-F",
+        f"name={name}",
+        "-F",
+        f"number={pr}",
         "--jq",
-        '.[] | select(.user.login == "github-actions[bot]") | {path, body}',
+        '.data.repository.pullRequest.reviewThreads.nodes[] '
+        '| select(.isResolved == false) as $thread '
+        '| $thread.comments.nodes[] '
+        '| select(.author.login == "github-actions[bot]") '
+        '| {path: $thread.path, body}',
     )
 
     return [json.loads(row) for row in output.splitlines()]
