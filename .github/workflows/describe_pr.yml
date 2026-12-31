@@ -1,0 +1,39 @@
+name: Generate PR Description
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  describe:
+    runs-on: ubuntu-26.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare PR diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p review-context
+          gh pr diff "$PR_NUMBER" \
+            --repo "$GITHUB_REPOSITORY" \
+            > review-context/pr.diff
+
+      - name: Summarise changes
+        uses: ./actions/scala-ai-review-describe
+        with:
+          model: gpt-oss-120b
+          base_url: https://oai.endpoints.kepler.ai.cloud.ovh.net/v1
+          api_key: ${{ secrets.OPEN_API_KEY }}
+          pr_number: ${{ github.event.pull_request.number }}
